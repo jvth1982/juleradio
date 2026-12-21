@@ -163,7 +163,11 @@ code{background:#081a12;padding:1px 6px;border-radius:6px;overflow-wrap:anywhere
     <label for="oaKey">OpenAI API-nøgle</label>
     <input id="oaKey" type="password" autocomplete="off" placeholder="sk-…">
     <label for="oaVoice">AI-stemme</label>
-    <select id="oaVoice" data-k="oaVoice"><option>nova</option><option>shimmer</option><option>coral</option><option>alloy</option><option>echo</option><option>onyx</option><option>sage</option></select>
+    <select id="oaVoice" data-k="oaVoiceM"><option value="ash" selected>Ash · mand, frisk</option><option value="verse">Verse · mand, livlig</option><option value="ballad">Ballad · mand, varm</option><option value="echo">Echo · mand, rolig</option><option value="onyx">Onyx · mand, dyb</option><option value="coral">Coral · kvinde</option><option value="nova">Nova · kvinde</option><option value="shimmer">Shimmer · kvinde</option></select>
+    <label for="aiStyle">Stil</label>
+    <select id="aiStyle" data-k="aiStyle"><option value="dj" selected>Energisk DJ (morgenradio-humør)</option><option value="hygge">Hyggelig aftenvært</option></select>
+    <label for="aiRate">Tempo på AI-stemmen <span id="aiRateV"></span></label>
+    <input id="aiRate" data-k="aiRate" type="range" min="1" max="1.5" step="0.05" value="1.2">
     <label class="chk"><input type="checkbox" id="aiText" data-k="aiText" checked> Lad AI skrive speaken</label>
     <label class="chk"><input type="checkbox" id="aiVoice" data-k="aiVoice" checked> Brug AI-stemmen</label>
     <div class="step" style="margin-top:8px">Nøglen gemmes kun i denne browser.</div>
@@ -208,7 +212,7 @@ const set = () => ({
   speakEvery: +$('#speakEvery').value, jingleEvery: +$('#jingleEvery').value,
   rate: +$('#rate').value, voice: $('#voice').value, shuffle: $('#shuffle').checked,
   shout: $('#shout').value.split('\n').map(s => s.trim()).filter(Boolean),
-  oaKey: $('#oaKey').value.trim(), oaVoice: $('#oaVoice').value,
+  oaKey: $('#oaKey').value.trim(), oaVoice: $('#oaVoice').value, aiStyle: $('#aiStyle').value, aiRate: +$('#aiRate').value || 1.2,
   aiText: $('#aiText').checked, aiVoice: $('#aiVoice').checked
 });
 document.querySelectorAll('[data-k]').forEach(el => {
@@ -388,7 +392,9 @@ async function ttsOpenAI(text) {
   const r = await fetch('https://api.openai.com/v1/audio/speech', {
     method: 'POST', headers: { Authorization: 'Bearer ' + s.oaKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: 'gpt-4o-mini-tts', voice: s.oaVoice, input: text, response_format: 'mp3',
-      instructions: 'Du er en varm, munter og hyggelig dansk radiovært på en julekanal sent om aftenen. Tal naturligt rigsdansk i et roligt radiotempo.' })
+      instructions: s.aiStyle === 'hygge'
+        ? 'Du er en varm og smilende dansk radiovært på en julekanal. Tal naturligt rigsdansk i et let, flydende tempo med smil i stemmen. Aldrig slæbende eller monotont.'
+        : 'Du er en energisk, glad dansk radio-DJ på en julekanal, som på en populær morgenradio. Tal hurtigt, levende og med masser af energi og smil i stemmen. Varier tonefaldet, læg tryk på kunstner og titel, og hold tempoet oppe. Rigsdansk udtale, aldrig monotont eller robotagtigt.' })
   });
   if (!r.ok) throw new Error('AI-stemme fejlede (' + r.status + ')');
   return r.blob();
@@ -398,7 +404,11 @@ function playBlob(blob) {
     const url = URL.createObjectURL(blob);
     aud.onended = () => { URL.revokeObjectURL(url); res(); };
     aud.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Kunne ikke afspille lyd')); };
-    aud.src = url; aud.play().catch(rej);
+    aud.src = url;
+    const rate = set().aiRate;
+    aud.preservesPitch = true; aud.webkitPreservesPitch = true;
+    aud.defaultPlaybackRate = rate; aud.playbackRate = rate;
+    aud.play().then(() => { aud.playbackRate = rate; }).catch(rej);
   });
 }
 // prepared = {text, blob?}
@@ -489,7 +499,9 @@ async function aiSpeak(prev, next, at) {
     const r = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST', signal: ctl.signal, headers: { Authorization: 'Bearer ' + s.oaKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: 'gpt-4o-mini', temperature: 1, max_tokens: 120, messages: [
-        { role: 'system', content: 'Du er vært på en dansk juleradio. Skriv ÉN kort speak på dansk (højst 2-3 sætninger, under 40 ord) som læses op mellem to numre. Varm, hyggelig og lidt humoristisk. Nævn titlen og kunstneren på næste nummer. Brug gerne klokken, julenedtællingen eller en hilsen, hvis den er givet. Ingen emojis, ingen anførselstegn, ingen lydeffekter i parentes.' },
+        { role: 'system', content: (s.aiStyle === 'hygge'
+          ? 'Du er vært på en dansk juleradio. Skriv ÉN kort speak på dansk (højst 2-3 sætninger, under 40 ord) som læses op mellem to numre. Varm, hyggelig og lidt humoristisk.'
+          : 'Du er en energisk dansk radio-DJ på en juleradio. Skriv ÉN kort, punchy speak på dansk (2-3 korte sætninger, under 35 ord) som læses op mellem to numre. Højt humør, korte sætninger, gerne et udråb, lidt kæk humor, som en populær morgenvært.') + ' Nævn titlen og kunstneren på næste nummer. Brug gerne klokken, julenedtællingen eller en hilsen, hvis den er givet. Ingen emojis, ingen anførselstegn, ingen lydeffekter i parentes.' },
         { role: 'user', content: JSON.stringify(facts) }
       ] })
     });
@@ -661,7 +673,9 @@ $('#btnTestSpeak').onclick = async () => {
   msg(text); await speak(await prepareVoice(text));
 };
 $('#btnTestJingle').onclick = async () => { msg('Jingle…'); await playJingle(await prepareVoice(jingleText())); msg(''); };
-$('#station').addEventListener('input', () => { $('#stationLine').textContent = 'Du lytter til ' + set().station; });
+const showRate = () => { $('#aiRateV').textContent = '(' + (+$('#aiRate').value).toFixed(2).replace('.', ',') + 'x)'; };
+$('#aiRate').addEventListener('input', showRate); showRate();
+$('#station').addEventListener('input',() => { $('#stationLine').textContent = 'Du lytter til ' + set().station; });
 
 async function initState() {
   const ok = !!(await token());
