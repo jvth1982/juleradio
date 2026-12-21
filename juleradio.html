@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Juleradio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#06140f;--panel:#0d2219;--line:#1d3a2d;--ink:#eef5ef;--mute:#93ab9c;--red:#e5383b;--gold:#f2c14e;--green:#2fbf71}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1,h2{font-family:Unbounded,system-ui,sans-serif;margin:0;line-height:1.05}
+h2{font-size:15px;font-weight:600;color:var(--gold);margin-bottom:10px}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+button,select,input,textarea{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:#143024;cursor:pointer;font-weight:700}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.go{background:var(--green);border-color:var(--green);color:#03140b}
+button.stop{background:transparent;border-color:var(--red);color:#ff8a8c}
+button:disabled{opacity:.45;cursor:default}
+select,input,textarea{width:100%;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#081a12}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 140px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:8px 0 16px}
+header h1{font-size:clamp(30px,7vw,48px);font-weight:800}
+header h1 span{color:var(--red)}
+.clock{text-align:right}
+.clock b{display:block;font-size:clamp(30px,7vw,44px);line-height:1}
+.clock small{color:var(--mute)}
+</style>
+<header>
+  <div><h1>Jule<span>radio</span></h1><div id="stationLine" style="color:var(--mute)">Din egen julekanal med speak og jingler</div></div>
+  <div class="clock"><b class="mono" id="clock">--:--:--</b><small id="xmasLine"></small></div>
+</header>
+
+<style>
+.air{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media(max-width:760px){.air{grid-template-columns:minmax(0,1fr)}}
+.onair{background:linear-gradient(160deg,#123a2a,#0b2018 70%);position:relative;overflow:hidden}
+.badge{display:inline-flex;gap:8px;align-items:center;font-size:13px;font-weight:700;color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;background:#4a5d52}
+.live .dot{background:var(--red);box-shadow:0 0 0 4px #e5383b33}
+#title{font-family:Unbounded,sans-serif;font-size:clamp(22px,5vw,34px);font-weight:600;margin:10px 0 2px;line-height:1.1}
+#artist{color:var(--mute);font-size:18px}
+.bar{height:10px;border-radius:5px;background:#24453a;margin:18px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--gold))}
+.times{display:flex;justify-content:space-between;color:var(--mute);font-size:14px}
+.big{font-size:28px;color:var(--gold)}
+.ctrl{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-top:16px}
+#status{margin-top:12px;font-size:14px;color:var(--mute);min-height:21px}
+.tree{position:absolute;right:-20px;top:-10px;width:150px;opacity:.12;pointer-events:none}
+</style>
+<section class="air">
+  <div class="card onair" id="onair">
+    <svg class="tree" viewBox="0 0 100 120" aria-hidden="true"><path d="M50 5 75 45H62l22 32H66l24 33H10l24-33H16l22-32H25z" fill="#fff"/></svg>
+    <div class="badge"><span class="dot"></span><span id="phase">KLAR</span></div>
+    <div id="title">Juleradio er klar</div>
+    <div id="artist">Log ind med Spotify og vælg en playliste nedenfor</div>
+    <div class="bar"><i id="prog"></i></div>
+    <div class="times mono"><span id="el">0:00</span><span class="big" id="rem">0:00</span></div>
+    <div class="ctrl">
+      <button class="go" id="btnStart">▶ Kør</button>
+      <button id="btnNext">⏭ Næste</button>
+      <button class="stop" id="btnStop">Stop</button>
+    </div>
+    <div id="status" role="status"></div>
+  </div>
+
+  <div class="card">
+    <h2>Afvikling</h2>
+    <ol id="log" class="log"></ol>
+  </div>
+</section>
+
+<style>
+.log{list-style:none;margin:0;padding:0;font-size:14px}
+.log li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.log li .t{color:var(--mute)}
+.log li b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log li small{color:var(--mute);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:#1b3a2d;color:var(--mute)}
+.tag.sp{background:#3a1d22;color:#ffb3b5}.tag.jg{background:#3a3218;color:var(--gold)}
+.log li.now{background:#15392a;border-radius:8px;padding-inline:6px}
+</style>
+
+<style>
+.setup{margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.step{font-size:13px;color:var(--mute)}
+.copy{display:flex;gap:8px}.copy input{font-size:13px}
+.copy button{flex:none}
+.chk{display:flex;gap:10px;align-items:center;margin-top:12px;color:var(--ink);font-size:15px}
+.chk input{width:22px;min-height:22px;height:22px;flex:none}
+details{margin-top:16px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.help ol{padding-left:20px}.help li{margin:6px 0}
+code{background:#081a12;padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.ok{color:var(--green)}
+</style>
+<section class="setup">
+  <div class="card">
+    <h2>1 · Spotify</h2>
+    <div class="step" id="loginState">Ikke logget ind</div>
+    <label for="clientId">Client ID fra din Spotify-udviklerapp</label>
+    <input id="clientId" autocomplete="off" placeholder="fx 3f9a…">
+    <label for="redir">Redirect URI (indsæt den i din Spotify-app)</label>
+    <div class="copy"><input id="redir" readonly><button id="btnCopy">Kopiér</button></div>
+    <div class="row" style="margin-top:12px">
+      <button class="go" id="btnLogin">Log ind med Spotify</button>
+      <button id="btnLogout">Log ud</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Højttaler og musik</h2>
+    <label for="device">Afspil på</label>
+    <div class="row"><select id="device"></select><button id="btnDevices" style="flex:0 0 auto">↻</button></div>
+    <div class="step" style="margin-top:6px">Åbn Spotify-appen på den enhed, der spiller i højttaleren, og tryk ↻. På en computer kan du også vælge "Denne browser".</div>
+    <label for="playlist">Playliste</label>
+    <select id="playlist"></select>
+    <label for="plLink">… eller indsæt et link til en playliste</label>
+    <input id="plLink" placeholder="https://open.spotify.com/playlist/…">
+    <div class="row" style="margin-top:12px">
+      <button id="btnLoad">Indlæs playliste</button>
+      <button id="btnFind">Find juleplaylister</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="shuffle" data-k="shuffle" checked> Bland rækkefølgen</label>
+  </div>
+
+  <div class="card">
+    <h2>3 · Speak og jingler</h2>
+    <label for="station">Stationens navn</label>
+    <input id="station" data-k="station" value="Juleradio">
+    <div class="row">
+      <div><label for="speakEvery">Speak efter hvert</label><select id="speakEvery" data-k="speakEvery"><option value="1">1. nummer</option><option value="2" selected>2. nummer</option><option value="3">3. nummer</option><option value="0">aldrig</option></select></div>
+      <div><label for="jingleEvery">Jingle efter hvert</label><select id="jingleEvery" data-k="jingleEvery"><option value="2">2. nummer</option><option value="3">3. nummer</option><option value="4" selected>4. nummer</option><option value="0">aldrig</option></select></div>
+    </div>
+    <label for="voice">Stemme (browserens)</label>
+    <select id="voice" data-k="voice"></select>
+    <label for="rate">Tempo</label>
+    <input id="rate" data-k="rate" type="range" min="0.8" max="1.3" step="0.05" value="1.05">
+    <label for="shout">Hilsner, der indimellem bliver læst op (én per linje)</label>
+    <textarea id="shout" data-k="shout" rows="3" placeholder="En særlig julehilsen til alle i stuen&#10;Husk at risalamanden står i køleskabet"></textarea>
+    <div class="row" style="margin-top:12px">
+      <button id="btnTestSpeak">Test speak</button>
+      <button id="btnTestJingle">Test jingle</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Ekstra · Rigtig AI-stemme (valgfri)</h2>
+    <div class="step">Uden nøgle bruges telefonens/computerens indbyggede danske stemme, og speaken skrives ud fra skabeloner. Med en OpenAI-nøgle skriver AI'en selv speaken og læser den op med en mere naturlig stemme. Det koster få øre per speak.</div>
+    <label for="oaKey">OpenAI API-nøgle</label>
+    <input id="oaKey" type="password" autocomplete="off" placeholder="sk-…">
+    <label for="oaVoice">AI-stemme</label>
+    <select id="oaVoice" data-k="oaVoice"><option>nova</option><option>shimmer</option><option>coral</option><option>alloy</option><option>echo</option><option>onyx</option><option>sage</option></select>
+    <label class="chk"><input type="checkbox" id="aiText" data-k="aiText" checked> Lad AI skrive speaken</label>
+    <label class="chk"><input type="checkbox" id="aiVoice" data-k="aiVoice" checked> Brug AI-stemmen</label>
+    <div class="step" style="margin-top:8px">Nøglen gemmes kun i denne browser.</div>
+  </div>
+</section>
+
+<details class="card help" id="help">
+  <summary>Sådan opretter du Spotify-appen (5 min)</summary>
+  <ol>
+    <li>Gå til <a href="https://developer.spotify.com/dashboard" style="color:var(--gold)">developer.spotify.com/dashboard</a> og log ind med din Premium-konto.</li>
+    <li>Tryk <b>Create app</b>. Navn: fx "Juleradio". Beskrivelse: hvad som helst.</li>
+    <li>Under <b>Redirect URIs</b> indsætter du adressen fra feltet "Redirect URI" ovenfor, helt præcist.</li>
+    <li>Sæt hak ved <b>Web API</b> og <b>Web Playback SDK</b>, acceptér vilkårene og gem.</li>
+    <li>Kopiér <b>Client ID</b> ind i feltet ovenfor, og tryk "Log ind med Spotify".</li>
+  </ol>
+  <p class="step">Hold siden åben og skærmen tændt, mens radioen kører. Siden styrer overgangene. På iPhone skal lydknappen på siden af telefonen stå på lyd, ellers bliver jinglerne stumme.</p>
+</details>
+
+<audio id="aud" playsinline></audio>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('jr_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('jr_' + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem('jr_' + k); } catch {} }
+};
+const REDIRECT = location.origin + location.pathname;
+const SCOPES = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative user-library-read';
+const msg = (t, bad) => { const el = $('#status'); el.textContent = t || ''; el.style.color = bad ? '#ff8a8c' : ''; };
+const fmt = ms => { ms = Math.max(0, ms | 0); const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const hhmm = d => String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinutes()).padStart(2, '0');
+const artists = t => (t.artists || []).map(a => a.name).slice(0, 2).join(' og ');
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+/* ---------- settings ---------- */
+const set = () => ({
+  station: $('#station').value.trim() || 'Juleradio',
+  speakEvery: +$('#speakEvery').value, jingleEvery: +$('#jingleEvery').value,
+  rate: +$('#rate').value, voice: $('#voice').value, shuffle: $('#shuffle').checked,
+  shout: $('#shout').value.split('\n').map(s => s.trim()).filter(Boolean),
+  oaKey: $('#oaKey').value.trim(), oaVoice: $('#oaVoice').value,
+  aiText: $('#aiText').checked, aiVoice: $('#aiVoice').checked
+});
+document.querySelectorAll('[data-k]').forEach(el => {
+  const v = LS.get('s_' + el.dataset.k, null);
+  if (v != null) { if (el.type === 'checkbox') el.checked = v; else el.value = v; }
+  el.addEventListener('change', () => LS.set('s_' + el.dataset.k, el.type === 'checkbox' ? el.checked : el.value));
+});
+$('#oaKey').value = LS.get('oaKey', '');
+$('#oaKey').addEventListener('change', () => LS.set('oaKey', $('#oaKey').value.trim()));
+$('#clientId').value = LS.get('clientId', '');
+$('#redir').value = REDIRECT;
+$('#btnCopy').onclick = async () => { try { await navigator.clipboard.writeText(REDIRECT); $('#btnCopy').textContent = 'Kopieret'; } catch { $('#redir').select(); } };
+
+/* ---------- auth (PKCE) ---------- */
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function login() {
+  const id = $('#clientId').value.trim();
+  if (!id) return msg('Indsæt dit Client ID først', true);
+  if (location.protocol === 'file:') return msg('Siden skal åbnes via en webadresse (http/https), ikke som fil. Se guiden.', true);
+  LS.set('clientId', id);
+  const v = b64u(crypto.getRandomValues(new Uint8Array(64)));
+  LS.set('verifier', v);
+  const ch = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  const p = new URLSearchParams({ response_type: 'code', client_id: id, scope: SCOPES, redirect_uri: REDIRECT, code_challenge_method: 'S256', code_challenge: ch });
+  location.href = 'https://accounts.spotify.com/authorize?' + p;
+}
+function saveTok(j) {
+  const old = LS.get('tok', {}) || {};
+  LS.set('tok', { access: j.access_token, refresh: j.refresh_token || old.refresh, exp: Date.now() + (j.expires_in - 60) * 1000 });
+}
+async function tokenReq(body) {
+  const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error_description || j.error || 'Login fejlede');
+  saveTok(j);
+}
+async function handleCallback() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('error')) { msg('Spotify-login blev afbrudt: ' + q.get('error'), true); history.replaceState(null, '', REDIRECT); return; }
+  const code = q.get('code');
+  if (!code) return;
+  history.replaceState(null, '', REDIRECT);
+  try {
+    await tokenReq({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, client_id: LS.get('clientId', ''), code_verifier: LS.get('verifier', '') });
+  } catch (e) { msg(e.message, true); }
+}
+let refreshing = null;
+async function token() {
+  const t = LS.get('tok', null);
+  if (!t || !t.access) return null;
+  if (Date.now() < t.exp) return t.access;
+  if (!t.refresh) return null;
+  refreshing = refreshing || tokenReq({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: LS.get('clientId', '') }).finally(() => refreshing = null);
+  try { await refreshing; } catch { LS.del('tok'); return null; }
+  return LS.get('tok', {}).access;
+}
+async function api(path, opt = {}, tries = 0) {
+  const tk = await token();
+  if (!tk) throw new Error('Du er ikke logget ind på Spotify');
+  const h = { Authorization: 'Bearer ' + tk };
+  if (opt.body) h['Content-Type'] = 'application/json';
+  const r = await fetch('https://api.spotify.com/v1' + path, { ...opt, headers: h });
+  if (r.status === 429 && tries < 3) { await sleep((+r.headers.get('Retry-After') || 2) * 1000); return api(path, opt, tries + 1); }
+  if (r.status === 401 && tries < 1) { const t = LS.get('tok', {}); t.exp = 0; LS.set('tok', t); return api(path, opt, tries + 1); }
+  const txt = await r.text();
+  let j = null; try { j = txt ? JSON.parse(txt) : null; } catch {}
+  if (!r.ok) { const e = new Error((j && j.error && (j.error.message || j.error)) || 'Spotify-fejl ' + r.status); e.status = r.status; throw e; }
+  return j;
+}
+
+/* ---------- devices & SDK ---------- */
+let sdkId = null, player = null;
+function loadSDK() {
+  if (window.Spotify || document.getElementById('sdk')) return;
+  window.onSpotifyWebPlaybackSDKReady = () => {
+    player = new Spotify.Player({ name: set().station + ' (browser)', getOAuthToken: cb => token().then(cb), volume: 0.85 });
+    player.addListener('ready', ({ device_id }) => { sdkId = device_id; refreshDevices(); });
+    player.addListener('not_ready', () => { sdkId = null; });
+    player.addListener('initialization_error', () => { sdkId = null; });
+    player.addListener('account_error', () => msg('Browser-afspilning kræver Spotify Premium', true));
+    player.connect();
+  };
+  const s = document.createElement('script'); s.id = 'sdk'; s.src = 'https://sdk.scdn.co/spotify-player.js'; document.body.appendChild(s);
+}
+async function refreshDevices() {
+  const sel = $('#device'), keep = sel.value || LS.get('device', '');
+  let list = [];
+  try { list = ((await api('/me/player/devices')) || {}).devices || []; } catch (e) { msg(e.message, true); }
+  if (sdkId && !list.some(d => d.id === sdkId)) list.unshift({ id: sdkId, name: 'Denne browser', type: 'Computer' });
+  sel.innerHTML = list.length ? list.map(d => `<option value="${esc(d.id)}">${esc(d.id === sdkId ? 'Denne browser' : d.name)} · ${esc(d.type)}${d.is_active ? ' (aktiv)' : ''}</option>`).join('')
+    : '<option value="">Ingen enheder fundet. Åbn Spotify-appen og tryk ↻</option>';
+  if (list.some(d => d.id === keep)) sel.value = keep;
+  else { const a = list.find(d => d.is_active); if (a) sel.value = a.id; }
+}
+$('#device').addEventListener('change', () => LS.set('device', $('#device').value));
+
+/* ---------- playlists ---------- */
+async function loadPlaylists() {
+  try {
+    const j = await api('/me/playlists?limit=50');
+    const items = (j && j.items || []).filter(Boolean);
+    const keep = LS.get('playlist', '');
+    $('#playlist').innerHTML = '<option value="">Vælg en af dine playlister</option>' + items.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+    if (items.some(p => p.id === keep)) $('#playlist').value = keep;
+  } catch (e) { msg('Kunne ikke hente playlister: ' + e.message, true); }
+}
+async function findXmas() {
+  try {
+    const j = await api('/search?type=playlist&limit=15&q=' + encodeURIComponent('julehits'));
+    const items = (j && j.playlists && j.playlists.items || []).filter(Boolean);
+    const sel = $('#playlist');
+    sel.insertAdjacentHTML('afterbegin', `<optgroup label="Fundne juleplaylister">${items.map(p => `<option value="${esc(p.id)}">🎄 ${esc(p.name)}</option>`).join('')}</optgroup>`);
+    if (items[0]) sel.value = items[0].id;
+    msg(items.length ? 'Fandt ' + items.length + ' juleplaylister. Vælg én, og tryk "Indlæs playliste".' : 'Fandt ingen. Prøv at indsætte et link.');
+  } catch (e) { msg('Søgning fejlede: ' + e.message, true); }
+}
+function playlistId() {
+  const link = $('#plLink').value.trim();
+  if (link) { const m = link.match(/playlist[/:]([A-Za-z0-9]+)/); return m ? m[1] : link; }
+  return $('#playlist').value;
+}
+async function loadTracks() {
+  const id = playlistId();
+  if (!id) return msg('Vælg eller indsæt en playliste først', true);
+  LS.set('playlist', id);
+  msg('Henter numre…');
+  const out = [];
+  const fetchAll = async base => {
+    let url = `${base}?limit=100`;
+    while (url && out.length < 600) {
+      const j = await api(url.replace('https://api.spotify.com/v1', ''));
+      for (const it of (j && j.items) || []) {
+        const t = it && (it.track || it.item);
+        if (t && t.type === 'track' && t.uri && !t.is_local) out.push({ uri: t.uri, name: t.name, artists: t.artists, duration_ms: t.duration_ms });
+      }
+      url = j && j.next;
+    }
+  };
+  try { await fetchAll(`/playlists/${id}/items`); }
+  catch (e) { out.length = 0; try { await fetchAll(`/playlists/${id}/tracks`); } catch (e2) { return msg('Kunne ikke hente playlisten: ' + e2.message, true); } }
+  if (!out.length) return msg('Playlisten har ingen numre, der kan afspilles', true);
+  S.base = out; buildQueue(); S.idx = -1;
+  msg(`${out.length} numre klar. Tryk ▶ Kør.`); renderLog();
+}
+function buildQueue() {
+  S.queue = S.base.slice();
+  if (set().shuffle) for (let i = S.queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [S.queue[i], S.queue[j]] = [S.queue[j], S.queue[i]]; }
+}
+
+/* ---------- audio: voice ---------- */
+const aud = $('#aud');
+let voices = [];
+function loadVoices() {
+  if (!('speechSynthesis' in window)) return;
+  voices = speechSynthesis.getVoices();
+  const da = voices.filter(v => /^da/i.test(v.lang)), rest = voices.filter(v => !/^da/i.test(v.lang));
+  const keep = LS.get('s_voice', '');
+  $('#voice').innerHTML = '<option value="">Automatisk (dansk)</option>' + [...da, ...rest].map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name)} · ${esc(v.lang)}</option>`).join('');
+  if (keep && voices.some(v => v.voiceURI === keep)) $('#voice').value = keep;
+}
+if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function sayBrowser(text) {
+  return new Promise(res => {
+    if (!('speechSynthesis' in window)) return res();
+    const s = set(), u = new SpeechSynthesisUtterance(text);
+    const v = voices.find(x => x.voiceURI === s.voice) || voices.find(x => /^da/i.test(x.lang));
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'da-DK';
+    u.rate = s.rate || 1;
+    let done = false; const fin = () => { if (!done) { done = true; res(); } };
+    u.onend = fin; u.onerror = fin;
+    setTimeout(fin, 2500 + text.length * 110);
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  });
+}
+async function ttsOpenAI(text) {
+  const s = set();
+  const r = await fetch('https://api.openai.com/v1/audio/speech', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + s.oaKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'gpt-4o-mini-tts', voice: s.oaVoice, input: text, response_format: 'mp3',
+      instructions: 'Du er en varm, munter og hyggelig dansk radiovært på en julekanal sent om aftenen. Tal naturligt rigsdansk i et roligt radiotempo.' })
+  });
+  if (!r.ok) throw new Error('AI-stemme fejlede (' + r.status + ')');
+  return r.blob();
+}
+function playBlob(blob) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(blob);
+    aud.onended = () => { URL.revokeObjectURL(url); res(); };
+    aud.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Kunne ikke afspille lyd')); };
+    aud.src = url; aud.play().catch(rej);
+  });
+}
+// prepared = {text, blob?}
+async function prepareVoice(text) {
+  const s = set();
+  if (s.oaKey && s.aiVoice) { try { return { text, blob: await ttsOpenAI(text) }; } catch (e) { msg(e.message + '. Bruger browserens stemme.', true); } }
+  return { text };
+}
+async function speak(prep) {
+  if (!prep || !prep.text) return;
+  if (prep.blob) { try { await playBlob(prep.blob); return; } catch {} }
+  await sayBrowser(prep.text);
+}
+
+/* ---------- audio: jingle (synthesized) ---------- */
+let AC = null;
+const ac = () => AC || (AC = new (window.AudioContext || window.webkitAudioContext)());
+function bell(ctx, dest, t, f, dur, g) {
+  [1, 2.76, 5.4, 8.9].forEach((m, i) => {
+    const o = ctx.createOscillator(), gn = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = f * m;
+    const a = g / (i * 2 + 1);
+    gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(a, t + 0.006);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t + dur / (i + 1));
+    o.connect(gn); gn.connect(dest); o.start(t); o.stop(t + dur + 0.1);
+  });
+}
+function sleigh(ctx, dest, t, len, step) {
+  const n = Math.floor(ctx.sampleRate * 0.12), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+  for (let x = 0, k = 0; x < len; x += step, k++) {
+    const s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = 5500 + Math.random() * 4000; bp.Q.value = 3;
+    g.gain.value = (k % 2 ? 0.25 : 0.5) * (1 - x / len * 0.6);
+    s.connect(bp); bp.connect(g); g.connect(dest); s.start(t + x + Math.random() * 0.012);
+  }
+}
+const SCALES = [[523.25, 659.25, 783.99, 1046.5], [587.33, 739.99, 880, 1174.66], [392, 493.88, 587.33, 783.99, 987.77], [659.25, 587.33, 523.25, 783.99, 1046.5]];
+async function playJingle(prep) {
+  const ctx = ac(); try { await ctx.resume(); } catch {}
+  const out = ctx.createGain(); out.gain.value = 0.55; out.connect(ctx.destination);
+  const sc = pick(SCALES), t = ctx.currentTime + 0.05, step = 0.17;
+  sleigh(ctx, out, t, 1.4 + sc.length * step, 0.125);
+  sc.forEach((f, i) => bell(ctx, out, t + 0.2 + i * step, f, 1.8, 0.32));
+  const end = t + 0.2 + sc.length * step;
+  [sc[0] * 2, sc[2] * 2].forEach(f => bell(ctx, out, end, f, 2.2, 0.22));
+  await sleep((end - ctx.currentTime) * 1000 + 350);
+  await speak(prep);
+  const t2 = ctx.currentTime + 0.02;
+  bell(ctx, out, t2, sc[sc.length - 1] * 2, 2, 0.3);
+  sleigh(ctx, out, t2, 0.6, 0.1);
+  await sleep(900);
+}
+
+/* ---------- speak text ---------- */
+function xmasLine(at) {
+  const m = at.getMonth(), d = at.getDate(), y = at.getFullYear();
+  if (m === 11 && d === 24) return 'Og det er juleaften i dag!';
+  if (m === 11 && (d === 25 || d === 26)) return 'Glædelig jul derude!';
+  if (m === 11 && d > 26) return 'Nu er det snart nytår.';
+  let target = new Date(y, 11, 24);
+  const n = Math.round((target - new Date(y, m, d)) / 864e5);
+  return n === 1 ? 'Der er kun én dag til juleaften.' : `Der er ${n} dage til juleaften.`;
+}
+function partOfDay(d) { const h = d.getHours(); return h < 5 ? 'nat' : h < 10 ? 'morgen' : h < 12 ? 'formiddag' : h < 18 ? 'eftermiddag' : 'aften'; }
+function templateSpeak(prev, next, at) {
+  const st = set().station, pt = prev && prev.name, pa = prev && artists(prev), nt = next.name, na = artists(next), tm = hhmm(at), x = xmasLine(at);
+  const A = prev ? [
+    `Det var ${pa} med ${pt}. Klokken er ${tm}, og ${x.charAt(0).toLowerCase() + x.slice(1)} Nu skal vi høre ${na} med ${nt}.`,
+    `${pt}, med ${pa}. Den bliver bare aldrig gammel. Her på ${st} fortsætter vi med ${nt}.`,
+    `Du lytter til ${st}, og klokken er ${tm}. Næste nummer er ${na} med ${nt}.`,
+    `Tænd et lys og find pebernødderne frem. ${x} Her kommer ${na} med ${nt}.`,
+    `Hvis du ikke er kommet i julestemning endnu, så kommer det nu. ${na}, ${nt}.`,
+    `Det var ${pa}. Klokken er ${tm} på denne dejlige ${partOfDay(at)}, og nu er det tid til ${nt} med ${na}.`
+  ] : [`God ${partOfDay(at)}, og velkommen til ${st}. Klokken er ${tm}. ${x} Vi starter med ${na} og ${nt}.`];
+  let s = pick(A);
+  const sh = set().shout;
+  if (prev && sh.length && Math.random() < 0.35) s += ' Og så en hilsen: ' + pick(sh) + '.';
+  return s;
+}
+async function aiSpeak(prev, next, at) {
+  const s = set();
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const facts = { station: s.station, klokken: hhmm(at), dagstid: partOfDay(at), jul: xmasLine(at),
+      forrige: prev ? `${artists(prev)} – ${prev.name}` : null, naeste: `${artists(next)} – ${next.name}`,
+      hilsen: s.shout.length && Math.random() < 0.35 ? pick(s.shout) : null };
+    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST', signal: ctl.signal, headers: { Authorization: 'Bearer ' + s.oaKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'gpt-4o-mini', temperature: 1, max_tokens: 120, messages: [
+        { role: 'system', content: 'Du er vært på en dansk juleradio. Skriv ÉN kort speak på dansk (højst 2-3 sætninger, under 40 ord) som læses op mellem to numre. Varm, hyggelig og lidt humoristisk. Nævn titlen og kunstneren på næste nummer. Brug gerne klokken, julenedtællingen eller en hilsen, hvis den er givet. Ingen emojis, ingen anførselstegn, ingen lydeffekter i parentes.' },
+        { role: 'user', content: JSON.stringify(facts) }
+      ] })
+    });
+    if (!r.ok) throw new Error();
+    const j = await r.json();
+    const t = j.choices && j.choices[0] && j.choices[0].message.content.trim();
+    if (!t) throw new Error();
+    return t.replace(/^["']|["']$/g, '');
+  } finally { clearTimeout(to); }
+}
+async function speakText(prev, next, at) {
+  const s = set();
+  if (s.oaKey && s.aiText) { try { return await aiSpeak(prev, next, at); } catch {} }
+  return templateSpeak(prev, next, at);
+}
+function jingleText() {
+  const st = set().station;
+  return pick([st, `${st}. Kun de bedste julehits.`, `Du lytter til ${st}.`, `${st}. Hyggen er tændt.`, `Det er jul på ${st}.`]);
+}
+
+/* ---------- the station ---------- */
+const S = { base: [], queue: [], idx: -1, running: false, count: 0, cur: null, pos: 0, at: 0, playing: false, startAt: 0, seq: 0, poll: null, endT: null, prep: null, phase: 'idle' };
+const dev = () => $('#device').value;
+function peek(k = 1) { if (!S.queue.length) return null; return S.queue[(S.idx + k) % S.queue.length]; }
+function breakPlan(n) { const s = set(); return { jingle: s.jingleEvery > 0 && n % s.jingleEvery === 0, speak: s.speakEvery > 0 && n % s.speakEvery === 0 }; }
+
+async function prepareBreak(prev, next, n, at) {
+  const plan = breakPlan(n);
+  const out = { plan };
+  const jobs = [];
+  if (plan.jingle) jobs.push(prepareVoice(jingleText()).then(p => out.jingle = p));
+  if (plan.speak) jobs.push(speakText(prev, next, at).then(prepareVoice).then(p => out.speak = p));
+  await Promise.all(jobs);
+  return out;
+}
+async function runBreak(prep) {
+  if (!prep) return;
+  if (prep.jingle) { setPhase('JINGLE'); await playJingle(prep.jingle); }
+  if (prep.speak && S.running) { setPhase('SPEAK'); $('#artist').textContent = prep.speak.text; await speak(prep.speak); }
+}
+function setPhase(p) {
+  S.phase = p; $('#phase').textContent = p === 'MUSIK' ? 'I LUFTEN' : p;
+  $('#onair').classList.toggle('live', S.running);
+}
+
+async function start() {
+  if (S.running) return;
+  try { ac().resume(); } catch {}
+  aud.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; aud.play().catch(() => {});
+  if (player && player.activateElement) { try { await player.activateElement(); } catch {} }
+  if (!S.queue.length) return msg('Indlæs en playliste først', true);
+  if (!dev()) { await refreshDevices(); if (!dev()) return msg('Vælg en enhed at spille på', true); }
+  S.running = true; S.count = 0; msg('');
+  const first = peek();
+  setPhase('JINGLE'); $('#title').textContent = set().station; $('#artist').textContent = 'Vi går i luften…';
+  const prep = await prepareBreak(null, first, 0, new Date());
+  prep.speak = prep.speak || await prepareVoice(templateSpeak(null, first, new Date()));
+  if (!prep.jingle) prep.jingle = await prepareVoice(jingleText());
+  await runBreak(prep);
+  playNext();
+}
+async function playNext() {
+  if (!S.running) return;
+  S.idx++;
+  if (S.idx >= S.queue.length) { buildQueue(); S.idx = 0; }
+  const t = S.queue[S.idx], my = ++S.seq;
+  S.cur = t; S.pos = 0; S.at = Date.now(); S.playing = false; S.startAt = Date.now();
+  $('#title').textContent = t.name; $('#artist').textContent = artists(t);
+  setPhase('MUSIK'); renderLog();
+  try {
+    await api(`/me/player/play?device_id=${encodeURIComponent(dev())}`, { method: 'PUT', body: JSON.stringify({ uris: [t.uri] }) });
+    api(`/me/player/repeat?state=off&device_id=${encodeURIComponent(dev())}`, { method: 'PUT' }).catch(() => {});
+  } catch (e) {
+    msg('Kunne ikke starte afspilning: ' + e.message + (e.status === 404 ? '. Åbn Spotify-appen på enheden og tryk ↻.' : ''), true);
+    return stop(true);
+  }
+  // prepare the next break while the song plays
+  const n = S.count + 1, nxt = peek();
+  S.prep = prepareBreak(t, nxt, n, new Date(Date.now() + t.duration_ms)).catch(() => null);
+  clearInterval(S.poll);
+  S.poll = setInterval(() => poll(my), 2500);
+  poll(my);
+}
+async function poll(my) {
+  if (my !== S.seq || !S.running) return;
+  let st;
+  try { st = await api('/me/player'); } catch { return; }
+  if (my !== S.seq) return;
+  const t = S.cur, since = Date.now() - S.startAt;
+  if (st && st.item && st.item.uri === t.uri) {
+    S.pos = st.progress_ms; S.at = Date.now(); S.playing = st.is_playing;
+    const left = t.duration_ms - S.pos;
+    clearTimeout(S.endT);
+    if (S.playing) S.endT = setTimeout(() => trackEnded(my), Math.max(0, left - 900));
+    else if (since > 8000 && S.pos < 1500) trackEnded(my);
+  } else if (since > 9000) {
+    trackEnded(my);
+  }
+}
+async function trackEnded(my) {
+  if (my !== S.seq || !S.running) return;
+  S.seq++; clearInterval(S.poll); clearTimeout(S.endT);
+  api(`/me/player/pause?device_id=${encodeURIComponent(dev())}`, { method: 'PUT' }).catch(() => {});
+  S.count++; S.playing = false;
+  const prep = await S.prep;
+  if (!S.running) return;
+  await runBreak(prep);
+  playNext();
+}
+function next() { if (S.running && S.phase === 'MUSIK') trackEnded(S.seq); }
+async function stop(silent) {
+  S.running = false; S.seq++; clearInterval(S.poll); clearTimeout(S.endT);
+  try { speechSynthesis.cancel(); } catch {}
+  try { aud.pause(); } catch {}
+  setPhase('STOPPET');
+  if (!silent) api(`/me/player/pause?device_id=${encodeURIComponent(dev())}`, { method: 'PUT' }).catch(() => {});
+  renderLog();
+}
+
+/* ---------- render ---------- */
+function renderLog() {
+  const ol = $('#log');
+  if (!S.queue.length) { ol.innerHTML = '<li><span></span><span><small>Ingen playliste indlæst endnu</small></span><span></span></li>'; return; }
+  let t = Date.now(), n = S.count, rows = [];
+  const startI = Math.max(S.idx, 0);
+  if (S.running && S.cur) t += Math.max(0, S.cur.duration_ms - curPos());
+  for (let k = 0; k < 8; k++) {
+    const i = (startI + k) % S.queue.length, tr = S.queue[i], isNow = S.running && k === 0 && S.idx >= 0;
+    if (k > 0 || !S.running || S.idx < 0) {
+      if (k > 0) { n++; const p = breakPlan(n);
+        if (p.jingle) rows.push(`<li><span class="t mono">${hhmm(new Date(t))}</span><span><b>Jingle</b><small>${esc(set().station)}</small></span><span class="tag jg">Jingle</span></li>`);
+        if (p.speak) rows.push(`<li><span class="t mono">${hhmm(new Date(t))}</span><span><b>Speak</b><small>Op til ${esc(tr.name)}</small></span><span class="tag sp">AI speak</span></li>`);
+        t += (p.jingle ? 6000 : 0) + (p.speak ? 12000 : 0);
+      }
+    }
+    rows.push(`<li class="${isNow ? 'now' : ''}"><span class="t mono">${isNow ? 'NU' : hhmm(new Date(t))}</span><span><b>${esc(tr.name)}</b><small>${esc(artists(tr))}</small></span><span class="tag mono">${fmt(tr.duration_ms)}</span></li>`);
+    if (k > 0 || !isNow) t += tr.duration_ms;
+  }
+  ol.innerHTML = rows.join('');
+}
+function curPos() { return S.playing ? S.pos + (Date.now() - S.at) : S.pos; }
+function tick() {
+  const now = new Date();
+  $('#clock').textContent = now.toLocaleTimeString('da-DK', { hour12: false });
+  $('#xmasLine').textContent = xmasLine(now);
+  if (S.running && S.cur && S.phase === 'MUSIK') {
+    const p = Math.min(curPos(), S.cur.duration_ms);
+    $('#prog').style.width = (p / S.cur.duration_ms * 100) + '%';
+    $('#el').textContent = fmt(p); $('#rem').textContent = '-' + fmt(S.cur.duration_ms - p);
+  }
+}
+setInterval(tick, 250); tick();
+setInterval(() => { if (S.running) renderLog(); }, 15000);
+
+/* ---------- wiring ---------- */
+$('#btnLogin').onclick = login;
+$('#btnLogout').onclick = () => { LS.del('tok'); stop(true); initState(); };
+$('#btnDevices').onclick = refreshDevices;
+$('#btnLoad').onclick = loadTracks;
+$('#btnFind').onclick = findXmas;
+$('#btnStart').onclick = start;
+$('#btnNext').onclick = next;
+$('#btnStop').onclick = () => stop(false);
+$('#btnTestSpeak').onclick = async () => {
+  try { ac().resume(); } catch {}
+  const fake = { name: 'Last Christmas', artists: [{ name: 'Wham!' }] }, nx = peek() || { name: 'Jul det cool', artists: [{ name: 'Mikael Simpson' }] };
+  msg('Laver speak…');
+  const text = await speakText(fake, nx, new Date());
+  msg(text); await speak(await prepareVoice(text));
+};
+$('#btnTestJingle').onclick = async () => { msg('Jingle…'); await playJingle(await prepareVoice(jingleText())); msg(''); };
+$('#station').addEventListener('input', () => { $('#stationLine').textContent = 'Du lytter til ' + set().station; });
+
+async function initState() {
+  const ok = !!(await token());
+  $('#loginState').innerHTML = ok ? '<span class="ok">✓ Logget ind på Spotify</span>' : 'Ikke logget ind';
+  $('#help').open = !ok && !LS.get('clientId', '');
+  if (ok) { loadSDK(); await Promise.all([refreshDevices(), loadPlaylists()]); }
+  renderLog();
+}
+$('#stationLine').textContent = 'Du lytter til ' + set().station;
+handleCallback().then(initState);
+}
+</script>
+</main>
+</body>
+</html>
